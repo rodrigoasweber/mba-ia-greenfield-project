@@ -9,13 +9,17 @@ libs:
     context7_id: "/aws/aws-sdk-js-v3"
     fetched_at: "2026-11-30T22:18:32-03:00"
   "@nestjs/bullmq":
-    version: "^12.0.2"
+    version: "^11.0.5"
     context7_id: "/nestjs/docs.nestjs.com"
     fetched_at: "2026-11-30T22:18:32-03:00"
   "bullmq":
     version: "^6.7.10"
     context7_id: "/taskforcesh/bullmq"
     fetched_at: "2026-11-30T22:18:32-03:00"
+  "ioredis":
+    version: "^5.11.1"
+    context7_id: "—"
+    fetched_at: "2026-12-01"
 sources_mtime:
   docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30T22:17:37-03:00"
 ---
@@ -82,7 +86,9 @@ const url = await getSignedUrl(client, new GetObjectCommand(params), { expiresIn
 
 ## @nestjs/bullmq
 
-**Used by:** TD-08, TD-09, TD-16. Peer range: `bullmq ^3||^4||^5||^6`, `@nestjs/common|core ^10||^11||^12`. Compatible with the installed Nest 11.
+**Used by:** TD-08, TD-09, TD-16. Peer range (11.0.5): `bullmq ^3||^4||^5||^6`, `@nestjs/common|core ^10||^11`. Matches the installed Nest 11.
+
+> **Version note (2026-12-01, SI-03.5):** pinned at `^11.0.5`, not the `^12.0.2` first cached here. `@nestjs/bullmq` 12.x (and `@nestjs/bull-shared` 12.x) ship **ESM-only** (`"type": "module"`), and the project's Jest setup (ts-jest, CommonJS, `node_modules` untransformed) cannot load them (`SyntaxError: Unexpected token 'export'`). 11.x is CommonJS, aligns with the project's Nest 11 major, and exposes the same API used below (`BullModule.forRootAsync`/`registerQueue`, `@InjectQueue`, `@Processor` + `WorkerHost`, `@OnWorkerEvent`).
 
 **Root connection (async, config-driven).** Follows the inherited `registerAs` + `ConfigType` convention:
 
@@ -123,3 +129,8 @@ await this.queue.add('process', { videoId }, {
 ```ts
 await queue.upsertJobScheduler('reconcile-processing', { every: 10 * 60_000 }, { name: 'reconcile' });
 ```
+
+## ioredis
+
+**Used by:** TD-08 (transitive requirement of `bullmq`). Added during SI-03.5: BullMQ 6 declares `ioredis` as an **optional** peer dependency and throws at connection time when it is missing ("BullMQ could not load the optional 'ioredis' package"). Install it explicitly (`ioredis@^5`, within BullMQ's `>=5.0.0` peer range). No direct API usage — BullMQ builds the client from the `connection: { host, port }` options.
+

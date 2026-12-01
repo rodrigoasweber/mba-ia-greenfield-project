@@ -1,23 +1,35 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
 import { Channel } from '../channels/entities/channel.entity';
+import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import {
   cleanAllTables,
   createTestDataSource,
 } from '../test/create-test-data-source';
-import { useInternalStorageEndpointForClients } from '../test/storage';
+import {
+  putPresignedPart,
+  useInternalStorageEndpointForClients,
+} from '../test/storage';
+import { StorageObjectNotFoundError } from '../storage/storage.errors';
+import { StorageService } from '../storage/storage.service';
+import { VIDEO_PROCESSING_QUEUE } from '../video-processing/video-processing.constants';
 import { User } from '../users/entities/user.entity';
 import {
   Video,
   VideoProcessingStatus,
   VideoPublicationStatus,
 } from './entities/video.entity';
-import { VideoNotFoundException } from './videos.exceptions';
+import {
+  UploadSizeMismatchException,
+  VideoNotFoundException,
+} from './videos.exceptions';
 import { VideosModule } from './videos.module';
 import { VideosService } from './videos.service';
 
@@ -28,12 +40,17 @@ describe('VideosService (integration)', () => {
   let service: VideosService;
   let dataSource: DataSource;
   let videoRepository: Repository<Video>;
+  let queue: Queue;
+  let storage: StorageService;
 
   beforeAll(async () => {
     useInternalStorageEndpointForClients();
     module = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot({ isGlobal: true, load: [storageConfig] }),
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [storageConfig, queueConfig],
+        }),
         TypeOrmModule.forRoot(
           createTestDataSource(ALL_ENTITIES, { synchronize: false }).options,
         ),
@@ -45,6 +62,8 @@ describe('VideosService (integration)', () => {
     service = module.get(VideosService);
     dataSource = module.get(DataSource);
     videoRepository = dataSource.getRepository(Video);
+    queue = module.get<Queue>(getQueueToken(VIDEO_PROCESSING_QUEUE));
+    storage = module.get(StorageService);
   });
 
   afterAll(async () => {
@@ -53,6 +72,7 @@ describe('VideosService (integration)', () => {
 
   beforeEach(async () => {
     await cleanAllTables(dataSource);
+    await queue.obliterate({ force: true });
   });
 
   let counter = 0;
@@ -142,6 +162,61 @@ describe('VideosService (integration)', () => {
       });
 
       expect(result.parts.map((p) => p.partNumber)).toEqual([2]);
+    });
+  });
+
+  describe('completeUpload', () => {
+    async function uploadDraft(declaredSize: number, actualSize: number) {
+      const ownerId = await createUserWithChannel();
+      const draft = await service.createDraftUpload(ownerId, {
+        fileName: 'aula.mp4',
+        sizeBytes: declaredSize,
+        contentType: 'video/mp4',
+      });
+      const eTag = await putPresignedPart(
+        draft.upload.parts[0].url,
+        Buffer.alloc(actualSize, 1),
+      );
+      return { ownerId, draft, parts: [{ partNumber: 1, eTag }] };
+    }
+
+    it('should mark the video processing and enqueue its processing job', async () => {
+      // Arrange
+      const { ownerId, draft, parts } = await uploadDraft(1048576, 1048576);
+
+      // Act
+      const result = await service.completeUpload(ownerId, draft.publicId, {
+        parts,
+      });
+
+      // Assert
+      expect(result.processingStatus).toBe(VideoProcessingStatus.PROCESSING);
+      const stored = await videoRepository.findOneByOrFail({ id: draft.id });
+      expect(stored.processing_status).toBe(VideoProcessingStatus.PROCESSING);
+      expect(stored.upload_id).toBeNull();
+      const job = await queue.getJob(draft.id);
+      expect(job?.name).toBe('process-video');
+      expect(job?.data).toEqual({ videoId: draft.id });
+    });
+
+    it('should fail the video and remove the object when sizes differ', async () => {
+      // Arrange
+      const { ownerId, draft, parts } = await uploadDraft(2097152, 1048576);
+
+      // Act
+      const attempt = service.completeUpload(ownerId, draft.publicId, {
+        parts,
+      });
+
+      // Assert
+      await expect(attempt).rejects.toThrow(UploadSizeMismatchException);
+      const stored = await videoRepository.findOneByOrFail({ id: draft.id });
+      expect(stored.processing_status).toBe(VideoProcessingStatus.FAILED);
+      expect(stored.failure_reason).not.toBeNull();
+      await expect(
+        storage.getObjectSize(`videos/${draft.id}/original`),
+      ).rejects.toBeInstanceOf(StorageObjectNotFoundError);
+      await expect(queue.getJob(draft.id)).resolves.toBeUndefined();
     });
   });
 });

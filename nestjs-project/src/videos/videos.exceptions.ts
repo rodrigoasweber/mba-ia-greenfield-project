@@ -23,6 +23,26 @@ export class InvalidUploadStateException extends DomainException {
   }
 }
 
+export class InvalidUploadPartsException extends DomainException {
+  constructor(reason: string) {
+    super(
+      'INVALID_UPLOAD_PARTS',
+      400,
+      `Storage rejected the uploaded parts (${reason})`,
+    );
+  }
+}
+
+export class UploadSizeMismatchException extends DomainException {
+  constructor() {
+    super(
+      'UPLOAD_SIZE_MISMATCH',
+      422,
+      'The uploaded file size does not match the declared size',
+    );
+  }
+}
+
 export class InvalidPartNumberException extends DomainException {
   constructor(partCount: number) {
     super(

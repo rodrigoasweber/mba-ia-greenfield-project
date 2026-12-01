@@ -16,6 +16,11 @@ export const VIDEO_CONTENT_TYPE_PATTERN = /^video\/[\w.+-]+$/;
 
 export const PUBLIC_ID_UNIQUE_CONSTRAINT = 'UQ_videos_public_id';
 
+export const VIDEO_FAILURE_REASONS = {
+  SIZE_MISMATCH: 'uploaded size does not match declared size',
+  UPLOAD_ABANDONED: 'upload abandoned',
+} as const;
+
 export const videoOriginalKey = (videoId: string): string =>
   `videos/${videoId}/original`;
 

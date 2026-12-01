@@ -17,6 +17,8 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadDto } from './dto/complete-upload.dto';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { CreateVideoUploadDto } from './dto/create-video-upload.dto';
 import { RefreshUploadPartsDto } from './dto/refresh-upload-parts.dto';
 import {
@@ -108,5 +110,49 @@ export class VideosController {
     @Body() dto: RefreshUploadPartsDto,
   ): Promise<UploadPartsDto> {
     return this.videosService.refreshUploadParts(user.sub, publicId, dto);
+  }
+
+  @Post(':publicId/upload/complete')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @PublicIdParam()
+  @ApiOperation({
+    summary: 'Complete a video upload',
+    description:
+      'Assembles the uploaded parts (ETags from each part PUT), verifies the stored size against the declared size, ' +
+      'marks the video as processing and enqueues metadata extraction and thumbnail generation.',
+  })
+  @ApiResponse({
+    status: 202,
+    description: 'Upload accepted; processing enqueued',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation failed (VALIDATION_ERROR) or storage rejected the parts (INVALID_UPLOAD_PARTS)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not owned by the caller (VIDEO_NOT_FOUND)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video is not uploading (INVALID_UPLOAD_STATE)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 422,
+    description:
+      'Stored size differs from the declared size; video marked failed (UPLOAD_SIZE_MISMATCH)',
+    schema: errorSchema,
+  })
+  async completeUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() dto: CompleteUploadDto,
+  ): Promise<CompleteUploadResponseDto> {
+    return this.videosService.completeUpload(user.sub, publicId, dto);
   }
 }

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/10 completed
+**SIs:** 5/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -43,9 +43,14 @@
   - Fix loop (1 tentativa): o boot completo da `AppModule` com ts-jest a frio leva cerca de 25s e estourava o timeout padrão de 5s do hook. O `beforeAll` passou a 60s, os `beforeEach` a 30s, com `afterAll` protegido.
 
 ### SI-03.5 — Conclusão do upload, verificação de tamanho e enfileiramento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 28 unit/integration passing (5 suítes: `video-processing.module.spec`, `video-processing.queue.integration-spec`, `videos.module.spec`, `videos.service.spec`, `videos.service.integration-spec`) + 14 E2E passing (`videos-upload-complete.e2e-spec.ts` 6, derivado de `specs/videos-upload-complete.plan.md`; regressão `videos-upload.e2e-spec.ts` 8)
+- **Observations:**
+  - **Desvio de versão de lib:** `@nestjs/bullmq` foi fixado em `^11.0.5`, e não no `^12.0.2` do `library-refs.md`. A 12.x (e o `@nestjs/bull-shared` 12.x) é ESM-only, e o Jest do projeto (ts-jest em CommonJS, sem transformar `node_modules`) não consegue carregá-la. A 11.x é CommonJS, alinhada à major do Nest 11, com a mesma API. O `library-refs.md` foi atualizado com a nota.
+  - **Dependência adicional:** `ioredis@^5.11.1`. O BullMQ 6 o declara como peer opcional e falha na conexão sem ele. Registrado no `library-refs.md`.
+  - Fix loop: 2 tentativas (ESM do `@nestjs/bullmq` 12 → pin 11.x; `ioredis` ausente → instalado).
+  - A ordem "persistir `processing` antes de enfileirar" (TD-16) é verificada no unitário via `invocationCallOrder`. Uma queda entre os dois passos é coberta pela reconciliação da SI-03.8.
+  - O `VideoProcessingModule` concentra `BullModule.forRootAsync` (host do `queueConfig`, serviço `valkey`) + `registerQueue`; exporta o produtor e o `BullModule` para o worker e a reconciliação.
 
 ### SI-03.6 — Implementar MediaModule (ffprobe e thumbnail via FFmpeg do sistema)
 - **Status:** pending

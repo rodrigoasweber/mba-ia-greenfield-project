@@ -3,7 +3,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { Channel } from '../channels/entities/channel.entity';
+import { StorageUploadRejectedError } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
+import { VideoProcessingQueue } from '../video-processing/video-processing.queue';
+import type { CompleteUploadDto } from './dto/complete-upload.dto';
+import type { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import type { CreateVideoUploadDto } from './dto/create-video-upload.dto';
 import type { RefreshUploadPartsDto } from './dto/refresh-upload-parts.dto';
 import type {
@@ -14,13 +18,16 @@ import { Video, VideoProcessingStatus } from './entities/video.entity';
 import { generatePublicId, PUBLIC_ID_PATTERN } from './public-id.util';
 import {
   PUBLIC_ID_UNIQUE_CONSTRAINT,
+  VIDEO_FAILURE_REASONS,
   VIDEO_UPLOAD,
   videoOriginalKey,
 } from './videos.constants';
 import {
   ChannelNotFoundException,
   InvalidPartNumberException,
+  InvalidUploadPartsException,
   InvalidUploadStateException,
+  UploadSizeMismatchException,
   VideoNotFoundException,
 } from './videos.exceptions';
 
@@ -52,6 +59,7 @@ export class VideosService {
     @InjectRepository(Channel)
     private readonly channelRepository: Repository<Channel>,
     private readonly storage: StorageService,
+    private readonly processingQueue: VideoProcessingQueue,
   ) {}
 
   /** Pre-registers the video as a draft and opens a direct-to-storage multipart upload. */
@@ -119,6 +127,60 @@ export class VideosService {
     }
 
     return this.presignParts(video, dto.partNumbers);
+  }
+
+  /**
+   * Completes the multipart upload, verifies the stored size against the declared one
+   * (declare-then-verify), persists `processing` and only then enqueues processing.
+   * A crash between persist and enqueue is healed by the reconciliation job.
+   */
+  async completeUpload(
+    userId: string,
+    publicId: string,
+    dto: CompleteUploadDto,
+  ): Promise<CompleteUploadResponseDto> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (
+      video.processing_status !== VideoProcessingStatus.UPLOADING ||
+      !video.upload_id
+    ) {
+      throw new InvalidUploadStateException();
+    }
+
+    try {
+      await this.storage.completeMultipartUpload(
+        video.storage_key,
+        video.upload_id,
+        dto.parts,
+      );
+    } catch (error) {
+      if (error instanceof StorageUploadRejectedError) {
+        throw new InvalidUploadPartsException(error.reason);
+      }
+      throw error;
+    }
+
+    const storedSize = await this.storage.getObjectSize(video.storage_key);
+    if (storedSize !== video.size_bytes) {
+      await this.storage.deleteObject(video.storage_key);
+      video.upload_id = null;
+      video.processing_status = VideoProcessingStatus.FAILED;
+      video.failure_reason = VIDEO_FAILURE_REASONS.SIZE_MISMATCH;
+      video.processed_at = new Date();
+      await this.videoRepository.save(video);
+      throw new UploadSizeMismatchException();
+    }
+
+    video.upload_id = null;
+    video.processing_status = VideoProcessingStatus.PROCESSING;
+    await this.videoRepository.save(video);
+    await this.processingQueue.enqueueProcessing(video.id);
+
+    return {
+      id: video.id,
+      publicId: video.public_id,
+      processingStatus: video.processing_status,
+    };
   }
 
   /** Ownership-scoped lookup: anything not owned by the caller does not exist. */
