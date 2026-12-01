@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/10 completed
+**SIs:** 3/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -22,9 +22,15 @@
   - Lint pré-existente em `env.validation.integration-spec.ts` (linhas 38–40, teste do `SWAGGER_ENABLED`) segue para o fechamento; as linhas novas desta fase passam no lint.
 
 ### SI-03.3 — Criar entidade Video e migration CreateVideos
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 20 passing (`public-id.util.spec.ts`, `video.entity.integration-spec.ts`, `migrations.integration-spec.ts`; regressão em `user.entity` e `channel.entity`)
+- **Observations:**
+  - Migration gerada pela CLI: `1796092590186-CreateVideos.ts`. Índices com nomes explícitos (`UQ_videos_public_id`, `IDX_videos_channel_id`, `IDX_videos_processing_status_updated_at`). A migration já foi aplicada no banco de dev.
+  - Seguindo a regra "defina os dois lados da relação", o `Channel` ganhou `@OneToMany` `videos`. Como efeito, as 10 suítes que montam DataSource com `Channel` passaram a incluir `Video` na lista `ALL_ENTITIES`. **Follow-up sugerido:** centralizar essa lista em `src/test/create-test-data-source.ts`, que hoje é duplicada em 10 arquivos.
+  - Os registros no módulo (`TypeOrmModule.forFeature([Video])`) ficam no `VideosModule` da SI-03.4; a CLI já encontra a entidade pelo glob de `data-source.ts`.
+  - `bigint`/`numeric` usam transformer para `number` (até 10 GiB cabe em `Number`).
+  - A correção de base do `migrations.integration-spec.ts` (`DROP TYPE` do enum órfão) entra neste commit, porque o arquivo foi estendido com os enums de vídeo.
+  - Lint pré-existente: `Function` type em `src/test/create-test-data-source.ts:9`, para o fechamento.
 
 ### SI-03.4 — Endpoints de início de upload (rascunho) e reemissão de URLs de partes
 - **Status:** pending
