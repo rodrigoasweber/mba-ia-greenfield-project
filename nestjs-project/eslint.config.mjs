@@ -32,4 +32,13 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  {
+    // Jest mocks are routinely referenced unbound (`expect(service.method).toHaveBeenCalled()`).
+    // typescript-eslint recommends disabling this rule for Jest tests:
+    // https://typescript-eslint.io/rules/unbound-method/#when-not-to-use-it
+    files: ['**/*.spec.ts', '**/*.integration-spec.ts', '**/*.e2e-spec.ts'],
+    rules: {
+      '@typescript-eslint/unbound-method': 'off',
+    },
+  },
 );

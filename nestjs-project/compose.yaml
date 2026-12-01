@@ -12,6 +12,27 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      minio:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  # Standalone video worker (same codebase, own container): consumes the
+  # video-processing queue, runs ffprobe/ffmpeg, writes thumbnails to storage.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["npm", "run", "start:worker:dev"]
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
 
   db:
     image: postgres:17
@@ -32,5 +53,47 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  # S3-compatible object storage (videos + thumbnails). Official MinIO images are
+  # no longer published; Chainguard ships the same server, pinned by digest.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:fdbc0d5b977a24ad86a8525f49c6bec64fe869742f92b9009957e67f80729ae4
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=${STORAGE_ACCESS_KEY}
+      - MINIO_ROOT_PASSWORD=${STORAGE_SECRET_KEY}
+      # MinIO OSS has no per-bucket CORS (PutBucketCors → NotImplemented); CORS is
+      # server-wide and exposes ETag/Content-Range, which direct multipart upload needs.
+      - MINIO_API_CORS_ALLOW_ORIGIN=*
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *'200 OK'* ]]",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Video processing queue backend (BullMQ speaks the Redis protocol).
+  valkey:
+    image: valkey/valkey:9.2.1-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  minio-data:
 
 
