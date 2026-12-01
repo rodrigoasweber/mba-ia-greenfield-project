@@ -120,7 +120,7 @@ Entregar, no `nestjs-project`, o upload de vídeos de até 10GB direto do client
 ### SI-03.4 — Endpoints de início de upload (rascunho) e reemissão de URLs de partes
 
 **Route:** POST /videos, POST /videos/:publicId/upload/parts
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload.plan.md`
 **Authorization:** Authenticated (POST /videos), Owner (upload/parts), per `### Authorization Matrix`
 
 **Description:** Ao iniciar o upload, pré-cadastra o vídeo como rascunho e devolve as URLs presignadas de cada parte, para o arquivo ir direto ao storage. Também reemite URLs de partes que expiraram.
@@ -158,7 +158,7 @@ Entregar, no `nestjs-project`, o upload de vídeos de até 10GB direto do client
 ### SI-03.5 — Conclusão do upload, verificação de tamanho e enfileiramento
 
 **Route:** POST /videos/:publicId/upload/complete
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-complete.plan.md`
 **Authorization:** Owner, per `### Authorization Matrix`
 
 **Description:** Fecha o multipart com os ETags, confere no storage o tamanho declarado, persiste `processing` e publica o job `process-video` na fila real. É o gatilho do processamento automático após o upload.
@@ -288,7 +288,7 @@ Entregar, no `nestjs-project`, o upload de vídeos de até 10GB direto do client
 ### SI-03.9 — Endpoints de leitura, streaming e download
 
 **Route:** GET /videos/:publicId, GET /videos/:publicId/stream, GET /videos/:publicId/download
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-playback.plan.md`
 **Authorization:** Owner, per `### Authorization Matrix`
 
 **Description:** Expõe ao dono o estado e os metadados do vídeo e entrega URLs presignadas de reprodução (Range/206 servidos pelo storage) e de download, sem que os bytes passem pela API.
