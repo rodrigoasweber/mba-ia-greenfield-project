@@ -17,6 +17,23 @@ services:
       valkey:
         condition: service_healthy
 
+  # Standalone video worker (same codebase, own container): consumes the
+  # video-processing queue, runs ffprobe/ffmpeg, writes thumbnails to storage.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: ["npm", "run", "start:worker:dev"]
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
   db:
     image: postgres:17
     ports:

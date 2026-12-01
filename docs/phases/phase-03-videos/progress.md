@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/10 completed
+**SIs:** 7/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -61,9 +61,15 @@
   - Helper `src/test/media.ts` (`generateTestClip`, `probeDimensions`, temp dirs), reutilizado nas SIs 03.7 e 03.10.
 
 ### SI-03.7 — Worker standalone e processamento do vídeo
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 16 passing (`worker.module.spec.ts` 1, `video.processor.spec.ts` 10, `video.processor.integration-spec.ts` 5 — worker BullMQ real + DB + MinIO + FFmpeg); regressão 8 passing (`video-processing.queue.integration-spec`, `videos.service.integration-spec`)
+- **Observations:**
+  - **Separação de camadas:** o plano descrevia a lógica dentro do `VideoProcessor`. Seguindo `nestjs-layer-separation.md`, ela foi para o `VideoProcessingService` (`processVideo`/`markFailed`). O processor só despacha por `job.name`, converte erros permanentes em `UnrecoverableError` e registra a falha final em `@OnWorkerEvent('failed')`.
+  - **Isolamento da fila nos testes:** o `video-worker` sobe sempre com o Compose e consumiria os jobs dos testes, que compartilham Valkey e banco. Foi criada a chave `QUEUE_PREFIX` (Joi/`queueConfig`/`.env*`, padrão `streamtube`), e o setupFile `src/test/jest-env.ts`, registrado nas duas configs de Jest, troca o prefixo para `streamtube-test`. **Risco residual:** o banco é compartilhado entre dev e testes (desenho pré-existente), então a reconciliação/varredura da SI-03.8 no worker de dev enxerga linhas de teste. A recomendação, a documentar no CLAUDE.md na SI-03.10, é parar o `video-worker` ao rodar a suíte completa.
+  - **Factory do TypeORM:** extraída para `src/database/typeorm.options.ts` (`buildTypeOrmOptions`), usada pelo `AppModule` e pelo `WorkerModule`, em vez de duplicar o mapeamento (convenção herdada da fase 01).
+  - **Worker:** `src/worker.ts` (`createApplicationContext`) + `WorkerModule` → `VideoWorkerModule`. Este é importado só pelo worker, para que a API não vire consumidora. `start:worker:dev` usa `ts-node` (sem watch) para não disputar o `dist/` com o `nest start --watch` da API; `start:worker` roda o build.
+  - Antes do `ffprobe`, o worker confirma que o original existe (`getObjectSize`). Assim, "objeto ausente" é classificado como permanente sem depender da mensagem de erro do ffprobe.
+  - Ajuste de tipo: o `update()` do TypeORM rejeita um `Record` em coluna `jsonb`, então o sucesso grava via `save()` da entidade.
 
 ### SI-03.8 — Reconciliação e varredura de uploads abandonados
 - **Status:** pending

@@ -12,6 +12,7 @@ import { VideoProcessingQueue } from './video-processing.queue';
       useFactory: (config: ConfigType<typeof queueConfig>) => ({
         // Compose service name (valkey), never localhost.
         connection: { host: config.host, port: config.port },
+        prefix: config.prefix,
       }),
     }),
     BullModule.registerQueue({ name: VIDEO_PROCESSING_QUEUE }),

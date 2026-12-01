@@ -31,4 +31,5 @@ export const envValidationSchema = Joi.object({
   STORAGE_BUCKET: Joi.string().required(),
   QUEUE_HOST: Joi.string().default('valkey'),
   QUEUE_PORT: Joi.number().port().default(6379),
+  QUEUE_PREFIX: Joi.string().default('streamtube'),
 });
