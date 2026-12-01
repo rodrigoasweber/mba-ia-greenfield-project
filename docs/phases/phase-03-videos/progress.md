@@ -109,3 +109,14 @@
   - `test:e2e` não tinha `--runInBand` (o `nestjs-project/CLAUDE.md` já dizia que tinha). Com 7 suítes e2e rodando em paralelo no mesmo banco, apareciam violações de FK e de chave única. Adicionado ao script.
   - `migrations.integration-spec.ts` derrubava as tabelas em paralelo (`Promise.all` de `DROP ... CASCADE`). Com `videos` ligada por FK a `channels`, isso causava deadlock. Agora derruba uma por vez.
   - Lint herdado das fases 01/02 (160 erros) zerado: tipagem em vez de `any` nos specs de auth, channels, mail e filters, no helper `src/test/mailpit.ts` e em `createTestDataSource`; `channels.service.ts` passou a ler `code` e `detail` de `QueryFailedError.driverError`. `@typescript-eslint/unbound-method` foi desligada só nos arquivos de teste, como a documentação do typescript-eslint recomenda para mocks do Jest.
+
+## Smoke test manual — upload grande em várias partes (2026-12-01)
+
+Script avulso, não versionado, rodado no container `nestjs-api`. Ele sobe a `AppModule` no próprio processo, sem servidor HTTP e sem consumidor da fila, e usa a fila de dev `streamtube`. Por isso o processamento foi feito pelo container `video-worker` que já estava rodando.
+
+- **Arquivo:** MPEG-4 de 1920x1080 e 60 s, com 212.279.655 bytes, gerado com FFmpeg.
+- **`POST /videos`:** 4 partes de 64 MiB. As 4 foram enviadas direto ao MinIO pelas URLs presignadas, sem passar pela API, em cerca de 1 s.
+- **`complete`:** respondeu 202. Em seguida o `video-worker` levou o vídeo a `ready` com `durationSeconds=60`, `1920x1080` e thumbnail JPEG (200, `image/jpeg`).
+- **Stream:** um pedido com `Range` do último 1 KiB respondeu 206 com `Content-Range: bytes 212278631-212279654/212279655`, e os bytes batem com o original.
+- **Download:** respondeu 200 com `attachment; filename="smoke-big.mp4"`, e os 212.279.655 bytes são idênticos ao original.
+- **Limpeza:** usuário, canal, vídeo e objetos do storage removidos ao final.
