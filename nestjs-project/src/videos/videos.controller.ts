@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -20,7 +21,9 @@ import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { CreateVideoUploadDto } from './dto/create-video-upload.dto';
+import { PlaybackUrlDto } from './dto/playback-url.dto';
 import { RefreshUploadPartsDto } from './dto/refresh-upload-parts.dto';
+import { VideoDetailsDto } from './dto/video-details.dto';
 import {
   UploadPartsDto,
   VideoUploadResponseDto,
@@ -28,6 +31,20 @@ import {
 import { VideosService } from './videos.service';
 
 const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
+
+const VideoNotFoundResponse = () =>
+  ApiResponse({
+    status: 404,
+    description: 'Video not found or not owned by the caller (VIDEO_NOT_FOUND)',
+    schema: errorSchema,
+  });
+
+const VideoNotReadyResponse = () =>
+  ApiResponse({
+    status: 409,
+    description: 'Video is uploading, processing or failed (VIDEO_NOT_READY)',
+    schema: errorSchema,
+  });
 
 const PublicIdParam = () =>
   ApiParam({
@@ -154,5 +171,70 @@ export class VideosController {
     @Body() dto: CompleteUploadDto,
   ): Promise<CompleteUploadResponseDto> {
     return this.videosService.completeUpload(user.sub, publicId, dto);
+  }
+
+  @Get(':publicId')
+  @PublicIdParam()
+  @ApiOperation({
+    summary: 'Get a video',
+    description:
+      'Returns the processing state and metadata of a video owned by the caller, ' +
+      'with a presigned thumbnail URL (1 hour) once processing has generated it.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Video details',
+    type: VideoDetailsDto,
+  })
+  @VideoNotFoundResponse()
+  async findOne(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<VideoDetailsDto> {
+    return this.videosService.getOwnedVideo(user.sub, publicId);
+  }
+
+  @Get(':publicId/stream')
+  @PublicIdParam()
+  @ApiOperation({
+    summary: 'Get a streaming URL',
+    description:
+      'Returns a presigned GET URL (1 hour) for a ready video. Object storage serves the bytes directly ' +
+      'and answers Range requests with 206 Partial Content, so players can seek.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Presigned streaming URL',
+    type: PlaybackUrlDto,
+  })
+  @VideoNotFoundResponse()
+  @VideoNotReadyResponse()
+  async stream(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<PlaybackUrlDto> {
+    return this.videosService.getStreamUrl(user.sub, publicId);
+  }
+
+  @Get(':publicId/download')
+  @PublicIdParam()
+  @ApiOperation({
+    summary: 'Get a download URL',
+    description:
+      'Returns a presigned GET URL (1 hour) for a ready video whose response carries ' +
+      'Content-Disposition: attachment with the original file name.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Presigned download URL',
+    type: PlaybackUrlDto,
+  })
+  @VideoNotFoundResponse()
+  @VideoNotReadyResponse()
+  async download(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<PlaybackUrlDto> {
+    return this.videosService.getDownloadUrl(user.sub, publicId);
   }
 }

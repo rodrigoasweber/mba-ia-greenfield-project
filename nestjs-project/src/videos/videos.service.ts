@@ -4,12 +4,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { Channel } from '../channels/entities/channel.entity';
 import { StorageUploadRejectedError } from '../storage/storage.errors';
-import { StorageService } from '../storage/storage.service';
+import {
+  StorageService,
+  type PresignGetOptions,
+} from '../storage/storage.service';
 import { VideoProcessingQueue } from '../video-processing/video-processing.queue';
+import { attachmentDisposition } from './content-disposition.util';
 import type { CompleteUploadDto } from './dto/complete-upload.dto';
 import type { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import type { CreateVideoUploadDto } from './dto/create-video-upload.dto';
+import type { PlaybackUrlDto } from './dto/playback-url.dto';
 import type { RefreshUploadPartsDto } from './dto/refresh-upload-parts.dto';
+import type { VideoDetailsDto } from './dto/video-details.dto';
 import type {
   UploadPartsDto,
   VideoUploadResponseDto,
@@ -19,6 +25,7 @@ import { generatePublicId, PUBLIC_ID_PATTERN } from './public-id.util';
 import {
   PUBLIC_ID_UNIQUE_CONSTRAINT,
   VIDEO_FAILURE_REASONS,
+  VIDEO_PLAYBACK,
   VIDEO_UPLOAD,
   videoOriginalKey,
 } from './videos.constants';
@@ -29,6 +36,7 @@ import {
   InvalidUploadStateException,
   UploadSizeMismatchException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './videos.exceptions';
 
 const isPublicIdCollision = (error: unknown): boolean => {
@@ -183,6 +191,62 @@ export class VideosService {
     };
   }
 
+  /** Owner view of the video: processing state, metadata and a presigned thumbnail. */
+  async getOwnedVideo(
+    userId: string,
+    publicId: string,
+  ): Promise<VideoDetailsDto> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    const thumbnailUrl = video.thumbnail_key
+      ? await this.storage.presignGetObject(video.thumbnail_key, {
+          audience: 'public',
+          expiresIn: VIDEO_PLAYBACK.URL_TTL_SECONDS,
+        })
+      : null;
+
+    return {
+      id: video.id,
+      publicId: video.public_id,
+      title: video.title,
+      processingStatus: video.processing_status,
+      publicationStatus: video.publication_status,
+      failureReason: video.failure_reason,
+      sizeBytes: video.size_bytes,
+      contentType: video.content_type,
+      durationSeconds: video.duration_seconds,
+      width: video.width,
+      height: video.height,
+      thumbnailUrl,
+      createdAt: video.created_at.toISOString(),
+      processedAt: video.processed_at?.toISOString() ?? null,
+    };
+  }
+
+  /** Presigned GET for playback; storage serves Range requests with 206. */
+  async getStreamUrl(
+    userId: string,
+    publicId: string,
+  ): Promise<PlaybackUrlDto> {
+    const video = await this.findReadyOwned(userId, publicId);
+    return this.presignOriginal(video, {
+      responseContentType: video.content_type,
+    });
+  }
+
+  /** Presigned GET that makes the browser save the file under its original name. */
+  async getDownloadUrl(
+    userId: string,
+    publicId: string,
+  ): Promise<PlaybackUrlDto> {
+    const video = await this.findReadyOwned(userId, publicId);
+    return this.presignOriginal(video, {
+      responseContentType: video.content_type,
+      responseContentDisposition: attachmentDisposition(
+        video.original_file_name,
+      ),
+    });
+  }
+
   /** Ownership-scoped lookup: anything not owned by the caller does not exist. */
   async findOwnedByPublicId(userId: string, publicId: string): Promise<Video> {
     if (!PUBLIC_ID_PATTERN.test(publicId)) throw new VideoNotFoundException();
@@ -195,6 +259,36 @@ export class VideosService {
       .getOne();
     if (!video) throw new VideoNotFoundException();
     return video;
+  }
+
+  private async findReadyOwned(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (video.processing_status !== VideoProcessingStatus.READY) {
+      throw new VideoNotReadyException();
+    }
+    return video;
+  }
+
+  private async presignOriginal(
+    video: Video,
+    response: Pick<
+      PresignGetOptions,
+      'responseContentType' | 'responseContentDisposition'
+    >,
+  ): Promise<PlaybackUrlDto> {
+    const expiresIn = VIDEO_PLAYBACK.URL_TTL_SECONDS;
+    const url = await this.storage.presignGetObject(video.storage_key, {
+      audience: 'public',
+      expiresIn,
+      ...response,
+    });
+    return {
+      url,
+      expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+    };
   }
 
   private async insertDraft(

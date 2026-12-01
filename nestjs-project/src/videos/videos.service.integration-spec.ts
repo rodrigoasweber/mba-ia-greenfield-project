@@ -26,9 +26,11 @@ import {
   VideoProcessingStatus,
   VideoPublicationStatus,
 } from './entities/video.entity';
+import { seedVideo } from '../test/videos';
 import {
   UploadSizeMismatchException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './videos.exceptions';
 import { VideosModule } from './videos.module';
 import { VideosService } from './videos.service';
@@ -217,6 +219,83 @@ describe('VideosService (integration)', () => {
         storage.getObjectSize(`videos/${draft.id}/original`),
       ).rejects.toBeInstanceOf(StorageObjectNotFoundError);
       await expect(queue.getJob(draft.id)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('playback', () => {
+    const CLIP_SIZE = 2048;
+
+    /** A ready video whose original actually exists in storage. */
+    async function seedReadyVideo(): Promise<{
+      ownerId: string;
+      publicId: string;
+    }> {
+      const video = await seedVideo(dataSource, {
+        processing_status: VideoProcessingStatus.READY,
+        original_file_name: 'aula.mp4',
+        size_bytes: CLIP_SIZE,
+      });
+      await storage.putObject(
+        video.storage_key,
+        Buffer.alloc(CLIP_SIZE, 7),
+        'video/mp4',
+      );
+      const channel = await dataSource
+        .getRepository(Channel)
+        .findOneByOrFail({ id: video.channel_id });
+      return { ownerId: channel.user_id, publicId: video.public_id };
+    }
+
+    it('should issue a stream URL that storage serves with 206 for a Range request', async () => {
+      // Arrange
+      const { ownerId, publicId } = await seedReadyVideo();
+
+      // Act
+      const { url } = await service.getStreamUrl(ownerId, publicId);
+      const response = await fetch(url, {
+        headers: { Range: 'bytes=0-1023' },
+      });
+
+      // Assert
+      expect(response.status).toBe(206);
+      expect(response.headers.get('content-range')).toBe(
+        `bytes 0-1023/${CLIP_SIZE}`,
+      );
+      expect(response.headers.get('content-type')).toBe('video/mp4');
+      expect((await response.arrayBuffer()).byteLength).toBe(1024);
+    });
+
+    it('should issue a download URL whose response is an attachment', async () => {
+      const { ownerId, publicId } = await seedReadyVideo();
+
+      const { url } = await service.getDownloadUrl(ownerId, publicId);
+      const response = await fetch(url);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-disposition')).toContain(
+        'attachment; filename="aula.mp4"',
+      );
+      await response.arrayBuffer();
+    });
+
+    it('should refuse playback of a video that is still processing', async () => {
+      const video = await seedVideo(dataSource);
+      const channel = await dataSource
+        .getRepository(Channel)
+        .findOneByOrFail({ id: video.channel_id });
+
+      await expect(
+        service.getStreamUrl(channel.user_id, video.public_id),
+      ).rejects.toThrow(VideoNotReadyException);
+    });
+
+    it('should hide the video from another user', async () => {
+      const { publicId } = await seedReadyVideo();
+      const strangerId = await createUserWithChannel();
+
+      await expect(service.getOwnedVideo(strangerId, publicId)).rejects.toThrow(
+        VideoNotFoundException,
+      );
     });
   });
 });

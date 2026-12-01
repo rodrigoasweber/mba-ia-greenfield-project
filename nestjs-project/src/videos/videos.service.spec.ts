@@ -3,14 +3,21 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
 import { Channel } from '../channels/entities/channel.entity';
 import { StorageUploadRejectedError } from '../storage/storage.errors';
-import { StorageService } from '../storage/storage.service';
+import {
+  StorageService,
+  type PresignGetOptions,
+} from '../storage/storage.service';
 import { VideoProcessingQueue } from '../video-processing/video-processing.queue';
 import {
   Video,
   VideoProcessingStatus,
   VideoPublicationStatus,
 } from './entities/video.entity';
-import { PUBLIC_ID_UNIQUE_CONSTRAINT, VIDEO_UPLOAD } from './videos.constants';
+import {
+  PUBLIC_ID_UNIQUE_CONSTRAINT,
+  VIDEO_PLAYBACK,
+  VIDEO_UPLOAD,
+} from './videos.constants';
 import {
   ChannelNotFoundException,
   InvalidPartNumberException,
@@ -18,6 +25,7 @@ import {
   InvalidUploadStateException,
   UploadSizeMismatchException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from './videos.exceptions';
 import { partCountFor, VideosService } from './videos.service';
 
@@ -45,6 +53,7 @@ describe('VideosService', () => {
     completeMultipartUpload: jest.Mock;
     getObjectSize: jest.Mock;
     deleteObject: jest.Mock;
+    presignGetObject: jest.Mock;
   };
   let processingQueue: { enqueueProcessing: jest.Mock };
   let queryBuilderResult: Video | null;
@@ -77,6 +86,9 @@ describe('VideosService', () => {
       completeMultipartUpload: jest.fn().mockResolvedValue(undefined),
       getObjectSize: jest.fn(),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      presignGetObject: jest.fn((key: string) =>
+        Promise.resolve(`http://storage/${key}?signed`),
+      ),
       presignUploadParts: jest.fn(
         (_key: string, _uploadId: string, partNumbers: number[]) =>
           Promise.resolve(
@@ -351,6 +363,158 @@ describe('VideosService', () => {
       expect(saved.failure_reason).not.toBeNull();
       expect(saved.processed_at).toBeInstanceOf(Date);
       expect(processingQueue.enqueueProcessing).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('playback', () => {
+    const ready = (overrides: Partial<Video> = {}) =>
+      ({
+        id: 'video-1',
+        public_id: 'AAAAAAAAAAA',
+        title: 'aula',
+        original_file_name: 'aula.mp4',
+        content_type: 'video/mp4',
+        size_bytes: 2048,
+        storage_key: 'videos/video-1/original',
+        thumbnail_key: 'videos/video-1/thumbnail.jpg',
+        processing_status: VideoProcessingStatus.READY,
+        publication_status: VideoPublicationStatus.DRAFT,
+        failure_reason: null,
+        duration_seconds: 5,
+        width: 1280,
+        height: 720,
+        created_at: new Date('2026-12-01T10:00:00Z'),
+        processed_at: new Date('2026-12-01T10:01:00Z'),
+        ...overrides,
+      }) as Video;
+
+    describe('getOwnedVideo', () => {
+      it('should map the video and sign a public thumbnail URL', async () => {
+        // Arrange
+        queryBuilderResult = ready();
+
+        // Act
+        const details = await service.getOwnedVideo(USER_ID, 'AAAAAAAAAAA');
+
+        // Assert
+        expect(details).toEqual({
+          id: 'video-1',
+          publicId: 'AAAAAAAAAAA',
+          title: 'aula',
+          processingStatus: VideoProcessingStatus.READY,
+          publicationStatus: VideoPublicationStatus.DRAFT,
+          failureReason: null,
+          sizeBytes: 2048,
+          contentType: 'video/mp4',
+          durationSeconds: 5,
+          width: 1280,
+          height: 720,
+          thumbnailUrl: 'http://storage/videos/video-1/thumbnail.jpg?signed',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          processedAt: '2026-12-01T10:01:00.000Z',
+        });
+        expect(storage.presignGetObject).toHaveBeenCalledWith(
+          'videos/video-1/thumbnail.jpg',
+          { audience: 'public', expiresIn: VIDEO_PLAYBACK.URL_TTL_SECONDS },
+        );
+      });
+
+      it('should return a null thumbnail before processing generates one', async () => {
+        queryBuilderResult = ready({
+          thumbnail_key: null,
+          processing_status: VideoProcessingStatus.UPLOADING,
+          duration_seconds: null,
+          processed_at: null,
+        });
+
+        const details = await service.getOwnedVideo(USER_ID, 'AAAAAAAAAAA');
+
+        expect(details.thumbnailUrl).toBeNull();
+        expect(details.processedAt).toBeNull();
+        expect(storage.presignGetObject).not.toHaveBeenCalled();
+      });
+
+      it('should treat a video not owned by the caller as not found', async () => {
+        queryBuilderResult = null;
+
+        await expect(
+          service.getOwnedVideo(USER_ID, 'AAAAAAAAAAA'),
+        ).rejects.toThrow(VideoNotFoundException);
+      });
+    });
+
+    describe('getStreamUrl', () => {
+      it('should sign a public GET of the original with its content type', async () => {
+        // Arrange
+        queryBuilderResult = ready();
+        const before = Date.now();
+
+        // Act
+        const playback = await service.getStreamUrl(USER_ID, 'AAAAAAAAAAA');
+
+        // Assert
+        expect(playback.url).toBe(
+          'http://storage/videos/video-1/original?signed',
+        );
+        expect(storage.presignGetObject).toHaveBeenCalledWith(
+          'videos/video-1/original',
+          {
+            audience: 'public',
+            expiresIn: VIDEO_PLAYBACK.URL_TTL_SECONDS,
+            responseContentType: 'video/mp4',
+          },
+        );
+        expect(Date.parse(playback.expiresAt)).toBeGreaterThanOrEqual(
+          before + VIDEO_PLAYBACK.URL_TTL_SECONDS * 1000 - 1000,
+        );
+      });
+
+      it.each([
+        VideoProcessingStatus.UPLOADING,
+        VideoProcessingStatus.PROCESSING,
+        VideoProcessingStatus.FAILED,
+      ])('should reject a %s video as not ready', async (status) => {
+        queryBuilderResult = ready({ processing_status: status });
+
+        await expect(
+          service.getStreamUrl(USER_ID, 'AAAAAAAAAAA'),
+        ).rejects.toThrow(VideoNotReadyException);
+        expect(storage.presignGetObject).not.toHaveBeenCalled();
+      });
+
+      it('should treat a video not owned by the caller as not found', async () => {
+        queryBuilderResult = null;
+
+        await expect(
+          service.getStreamUrl(USER_ID, 'AAAAAAAAAAA'),
+        ).rejects.toThrow(VideoNotFoundException);
+      });
+    });
+
+    describe('getDownloadUrl', () => {
+      it('should sign a GET that forces an attachment with the original name', async () => {
+        queryBuilderResult = ready();
+
+        await service.getDownloadUrl(USER_ID, 'AAAAAAAAAAA');
+
+        const [[, options]] = storage.presignGetObject.mock.calls as [
+          string,
+          PresignGetOptions,
+        ][];
+        expect(options.responseContentDisposition).toMatch(
+          /^attachment; filename="aula\.mp4"/,
+        );
+      });
+
+      it('should reject a video that is not ready', async () => {
+        queryBuilderResult = ready({
+          processing_status: VideoProcessingStatus.PROCESSING,
+        });
+
+        await expect(
+          service.getDownloadUrl(USER_ID, 'AAAAAAAAAAA'),
+        ).rejects.toThrow(VideoNotReadyException);
+      });
     });
   });
 });

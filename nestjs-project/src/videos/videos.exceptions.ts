@@ -52,3 +52,9 @@ export class InvalidPartNumberException extends DomainException {
     );
   }
 }
+
+export class VideoNotReadyException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_READY', 409, 'The video has not finished processing');
+  }
+}

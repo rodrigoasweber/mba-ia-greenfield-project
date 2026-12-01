@@ -26,3 +26,8 @@ export const videoOriginalKey = (videoId: string): string =>
 
 export const videoThumbnailKey = (videoId: string): string =>
   `videos/${videoId}/thumbnail.jpg`;
+
+export const VIDEO_PLAYBACK = {
+  /** Presigned GET TTL for stream, download and thumbnail URLs (phase-03-videos/TD-14). */
+  URL_TTL_SECONDS: 3600,
+} as const;

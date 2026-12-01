@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/10 completed
+**SIs:** 9/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -82,9 +82,13 @@
   - "Multipart abortado" é verificado por um PUT numa URL de parte do upload abortado, que retorna 404 (`NoSuchUpload`). Isso evitou adicionar `ListMultipartUploads` ao `StorageService` só para teste.
 
 ### SI-03.9 — Endpoints de leitura, streaming e download
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 31 unit (`videos.service.spec.ts` + `content-disposition.util.spec.ts`), 10 integration (`videos.service.integration-spec.ts`, 4 novos com MinIO real: Range → 206, attachment, not-ready, não-dono), 7 e2e (`test/videos-playback.e2e-spec.ts`); regressão das suítes e2e de upload (21 no total) verde
+- **Observations:**
+  - `Content-Disposition` montado por `attachmentDisposition()` (RFC 6266/5987): `filename="..."` em ASCII seguro (aspas, barras e não-ASCII viram `_`) + `filename*=UTF-8''...` com o nome original. Evita header quebrado/injeção a partir de `original_file_name`, que é livre no upload.
+  - TTL de 1h centralizado em `VIDEO_PLAYBACK.URL_TTL_SECONDS` (stream, download e thumbnail).
+  - Corrigido bug latente de SI-03.7 em `test/jest-e2e.json`: `rootDir` é `test/`, então o setupFile precisa ser `<rootDir>/../src/test/jest-env.ts`. Antes da correção o Jest e2e abortava na validação de config ao rodar essa config.
+  - O `ThrottlerGuard` global herdado da fase 02 (10 req/min por rota) também se aplica a `POST /videos`; o cenário 3.2 (20 rascunhos) reseta o throttler dentro do loop. Revisar o limite para rotas de vídeo é uma tarefa separada (fora do escopo).
 
 ### SI-03.10 — Verificação ponta a ponta, OpenAPI e documentação
 - **Status:** pending
