@@ -1,0 +1,112 @@
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+  getSchemaPath,
+} from '@nestjs/swagger';
+import type { JwtPayload } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CreateVideoUploadDto } from './dto/create-video-upload.dto';
+import { RefreshUploadPartsDto } from './dto/refresh-upload-parts.dto';
+import {
+  UploadPartsDto,
+  VideoUploadResponseDto,
+} from './dto/video-upload-response.dto';
+import { VideosService } from './videos.service';
+
+const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
+
+const PublicIdParam = () =>
+  ApiParam({
+    name: 'publicId',
+    description: 'Unique 11-character public identifier of the video',
+    example: 'dQw4w9WgXcQ',
+  });
+
+@ApiTags('videos')
+@ApiBearerAuth('access-token')
+@ApiResponse({
+  status: 401,
+  description: 'Missing or invalid access token',
+  schema: errorSchema,
+})
+@Controller('videos')
+export class VideosController {
+  constructor(private readonly videosService: VideosService) {}
+
+  @Post()
+  @ApiOperation({
+    summary: 'Start a video upload',
+    description:
+      'Pre-registers the video as a draft on the caller’s channel and opens a multipart upload directly to object storage. ' +
+      'The client PUTs each part to its presigned URL (bytes never pass through the API) and keeps the ETags for completion.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Draft created; one presigned URL per part',
+    type: VideoUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (VALIDATION_ERROR)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'The user has no channel (CHANNEL_NOT_FOUND)',
+    schema: errorSchema,
+  })
+  async createUpload(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateVideoUploadDto,
+  ): Promise<VideoUploadResponseDto> {
+    return this.videosService.createDraftUpload(user.sub, dto);
+  }
+
+  @Post(':publicId/upload/parts')
+  @HttpCode(HttpStatus.OK)
+  @PublicIdParam()
+  @ApiOperation({
+    summary: 'Re-issue presigned part URLs',
+    description:
+      'Signs new UploadPart URLs for the given part numbers (URLs expire after 1 hour).',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Fresh presigned URLs',
+    type: UploadPartsDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed (VALIDATION_ERROR)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or not owned by the caller (VIDEO_NOT_FOUND)',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video is not uploading (INVALID_UPLOAD_STATE)',
+    schema: errorSchema,
+  })
+  async refreshUploadParts(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() dto: RefreshUploadPartsDto,
+  ): Promise<UploadPartsDto> {
+    return this.videosService.refreshUploadParts(user.sub, publicId, dto);
+  }
+}

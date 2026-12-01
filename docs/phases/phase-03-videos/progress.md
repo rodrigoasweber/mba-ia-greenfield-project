@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/10 completed
+**SIs:** 4/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -33,9 +33,14 @@
   - Lint pré-existente: `Function` type em `src/test/create-test-data-source.ts:9`, para o fechamento.
 
 ### SI-03.4 — Endpoints de início de upload (rascunho) e reemissão de URLs de partes
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 27 passing (unit 14 + module 1 + integration 4 + E2E 8 em `test/videos-upload.e2e-spec.ts`, derivado de `specs/videos-upload.plan.md`)
+- **Observations:**
+  - O `VideosModule` importa o `ChannelsModule`, que já exporta o repositório de `Channel`, em vez de registrar `Channel` de novo em `forFeature` (regra de módulos).
+  - Compensação: se o storage falha ao abrir o multipart, o rascunho recém-inserido é apagado (não fica vídeo sem sessão de upload). O retry de colisão do `public_id` olha a constraint `UQ_videos_public_id` (código 23505), com até 3 tentativas.
+  - `partNumber > partCount` gera a exceção de domínio `InvalidPartNumberException`, com `errorCode` `VALIDATION_ERROR` (400), coerente com o contrato da API.
+  - Novo helper `src/test/e2e.ts` (`createE2EApp`, `createAuthenticatedUser`, `resetThrottler`) para as suítes E2E de vídeo. O usuário é criado confirmado direto no banco, o canal vem do `ChannelsService` e o login é feito via `/auth/login`.
+  - Fix loop (1 tentativa): o boot completo da `AppModule` com ts-jest a frio leva cerca de 25s e estourava o timeout padrão de 5s do hook. O `beforeAll` passou a 60s, os `beforeEach` a 30s, com `afterAll` protegido.
 
 ### SI-03.5 — Conclusão do upload, verificação de tamanho e enfileiramento
 - **Status:** pending
