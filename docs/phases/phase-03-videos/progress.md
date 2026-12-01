@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/10 completed
+**SIs:** 10/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -91,6 +91,10 @@
   - O `ThrottlerGuard` global herdado da fase 02 (10 req/min por rota) também se aplica a `POST /videos`; o cenário 3.2 (20 rascunhos) reseta o throttler dentro do loop. Revisar o limite para rotas de vídeo é uma tarefa separada (fora do escopo).
 
 ### SI-03.10 — Verificação ponta a ponta, OpenAPI e documentação
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 1 e2e (`test/videos-pipeline.e2e-spec.ts` — HTTP + MinIO + Valkey + worker in-process + FFmpeg reais; clipe 1280x720/4s chega a `ready`, thumbnail JPEG, stream 206, download attachment byte a byte igual ao original)
+- **Observations:**
+  - O clipe de teste cabe numa única parte (partes de 64 MiB); o caminho multipart com várias partes já é coberto pelas suítes de complete (SI-03.5). Gerar >64 MiB no e2e deixaria a suíte lenta sem ganho de cobertura.
+  - O worker in-process remove os schedulers de manutenção no `beforeAll` (cobertos na própria suíte), igual à suíte de integração do processor.
+  - `openapi.json` regenerado: 6 endpoints de `/videos` com 401/404/409/422 conforme o Error Catalog.
+  - `CLAUDE.md` raiz: Message Queue = Valkey + BullMQ e tabela de containers. `nestjs-project/CLAUDE.md`: readiness checks (minio, valkey, video-worker), serviços, scripts do worker, seção Videos (módulos, endpoints, fluxo, config, por que dois endpoints de storage, gotchas) e a instrução de parar o `video-worker` antes da suíte completa.

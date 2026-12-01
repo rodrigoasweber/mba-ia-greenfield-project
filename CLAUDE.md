@@ -23,8 +23,21 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (Valkey + BullMQ) → video processing job queue
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+In local development these run as Compose services defined in `nestjs-project/compose.yaml`:
+
+| Container | Role |
+|---|---|
+| `nestjs-api` | API (NestJS) |
+| `video-worker` | Video Worker — same codebase as the API, standalone Nest process (`src/worker.ts`) with system FFmpeg |
+| `db` | PostgreSQL 17 |
+| `minio` | Object Storage (S3-compatible MinIO) — API `:9000`, console `:9001` |
+| `valkey` | Message Queue backend (Valkey, Redis-compatible) used by BullMQ |
+| `mailpit` | SMTP sink for local email |
+
+Video bytes never pass through the API: clients upload directly to object storage through presigned multipart URLs and play/download through presigned GET URLs. See `nestjs-project/CLAUDE.md` → "Videos" for the details.
 
 ## Docker Networking
 
