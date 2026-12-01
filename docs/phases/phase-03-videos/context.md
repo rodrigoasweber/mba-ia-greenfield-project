@@ -3,7 +3,8 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-21T03:33:27-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-22T10:05:04-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30T22:17:37-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-11-30T22:19:04-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-21T03:36:00-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-21T03:36:01-03:00"
   docs/phases/phase-02-auth/context.md: "2026-11-21T03:36:01-03:00"
@@ -47,21 +48,28 @@ sources_mtime:
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
 | phase-03-videos/TD-01 | phase | Repo-wide | Object Storage Container Image (S3-compatible, local Docker) | decided | A (Chainguard MinIO image, pinned by digest) | — |
-| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3 + `@aws-sdk/s3-request-presigner`) | — |
+| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3 + `@aws-sdk/s3-request-presigner`) | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner |
+|     └─ Last revision: 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em … | | | | | | |
 | phase-03-videos/TD-03 | phase | Backend | Bucket/Key Layout and Object Access Model | decided | A (single private bucket, per-video key prefix, presigned access) | — |
+|     └─ Last revision: 2026-11-30 — Dois endpoints de storage: `STORAGE_ENDPOINT` (interno, nome do serviço no… | | | | | | |
 | phase-03-videos/TD-04 | phase | Cross-layer | Large-File Upload Protocol (up to 10GB) — upload contract | decided | A (presigned S3 multipart, client → storage) | — |
 | phase-03-videos/TD-05 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare-then-verify + abandoned-upload cleanup) | — |
+|     └─ Last revision: 2026-11-30 — Valores fixados: tamanho máximo 10 GiB (10.737.418.240 bytes); tamanho de parte… | | | | | | |
 | phase-03-videos/TD-06 | phase | Backend | Draft Pre-Registration and Upload-Completion Signal | decided | A (explicit completion call to the API) | — |
+|     └─ Last revision: 2026-11-30 — Payload de início de upload: `title` (opcional; padrão = nome do arquivo sem… | | | | | | |
 | phase-03-videos/TD-07 | phase | Backend | Video Status Model | decided | B (processing status + publication status) | — |
-| phase-03-videos/TD-08 | phase | Backend | Processing Queue Technology | decided | A (BullMQ + Redis/Valkey via `@nestjs/bullmq`) | — |
+| phase-03-videos/TD-08 | phase | Backend | Processing Queue Technology | decided | A (BullMQ + Redis/Valkey via `@nestjs/bullmq`) | @nestjs/bullmq, bullmq |
+|     └─ Last revision: 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em … | | | | | | |
 | phase-03-videos/TD-09 | phase | Backend | Worker Runtime and Deployment | decided | A (standalone Nest worker, same codebase, own container) | — |
 | phase-03-videos/TD-10 | phase | Backend | FFmpeg Toolchain and Thumbnail Policy | decided | A (system FFmpeg via `child_process`) | — |
+|     └─ Last revision: 2026-11-30 — Política de thumbnail: frame em 10% da duração, limitado ao intervalo [0s,… | | | | | | |
 | phase-03-videos/TD-11 | phase | Backend | Worker Access to the Source File | decided | A (presigned URL as FFmpeg input, ranged reads) | — |
 | phase-03-videos/TD-12 | phase | Backend | Metadata Persistence Shape | decided | C (typed core columns + raw JSONB) | — |
 | phase-03-videos/TD-13 | phase | Backend | Unique Public Video Identifier (URL) | decided | B (short random `public_id`, unique index) | — |
 | phase-03-videos/TD-14 | phase | Backend | Streaming and Download Delivery | decided | A (presigned GET from storage, Range/206 native) | — |
 | phase-03-videos/TD-15 | phase | Backend | Streaming/Download Access Policy in Phase 03 | decided | A (owner-only until Phase 04) | — |
 | phase-03-videos/TD-16 | phase | Backend | Processing Failure, Retry and Consistency Policy | decided | A (bounded retries, idempotent jobs, `failed` + reason, reconciliation) | — |
+|     └─ Last revision: 2026-11-30 — Parâmetros: 3 tentativas com backoff exponencial base 10s; erros permanentes… | | | | | | |
 
 _Source files:_
 
@@ -91,12 +99,18 @@ _Source files:_
 ### phase-03-videos/TD-02
 
 **Recommendation:** **A (AWS SDK v3)** — it covers every operation the upload handshake and delivery need (notably presigned `UploadPart` and `GetObject` with response overrides) and makes the MinIO → S3 swap a pure configuration change.
-**Libraries:** —
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
+
+**Revisions:**
+- 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em `docs/phases/phase-03-videos/library-refs.md`). Rationale: IC-1 — Libraries vazio impedia o pin de versões.
 
 ### phase-03-videos/TD-03
 
 **Recommendation:** **A (single private bucket + per-video prefix)** — deny-by-default keeps draft/processing videos private now and lets Phase 04 (public/unlisted, custom thumbnails) widen access in the API instead of in bucket policies; deterministic keys also make reprocessing idempotent (TD-16).
 **Libraries:** —
+
+**Revisions:**
+- 2026-11-30 — Dois endpoints de storage: `STORAGE_ENDPOINT` (interno, nome do serviço no Compose, ex. `http://minio:9000`) para operações da API e para a URL de entrada do FFmpeg no worker; `STORAGE_PUBLIC_ENDPOINT` (alcançável pelo cliente, ex. `http://localhost:9000`) usado apenas para assinar URLs entregues ao cliente (partes do upload, stream, download). Rationale: AMB-5 — a assinatura presignada é vinculada ao host.
 
 ### phase-03-videos/TD-04
 
@@ -108,10 +122,16 @@ _Source files:_
 **Recommendation:** **A (declare-then-verify)** — authoritative checks run where the truth lives (object size in storage, media validity in ffprobe) without duplicating validation logic. Concrete values to fix during planning: max 10GiB, part size large enough to stay under 10,000 parts (≥ 5MiB; e.g., 64MiB → ~160 parts for 10GB), presigned URL TTL, and the abandonment window (the MinIO stale-upload expiry default is reported as 24h — verify for the chosen image).
 **Libraries:** —
 
+**Revisions:**
+- 2026-11-30 — Valores fixados: tamanho máximo 10 GiB (10.737.418.240 bytes); tamanho de parte 64 MiB (~160 partes para 10 GiB); validade das URLs presignadas 1h; uploads não concluídos em 24h são abortados por um job periódico da aplicação (`AbortMultipartUpload` + vídeo marcado `failed`). Rationale: AMB-2 — valores deixados "to fix during planning".
+
 ### phase-03-videos/TD-06
 
 **Recommendation:** **A (explicit completion call)** — with presigned multipart the API must receive the ETags to complete the upload anyway, so the same call is the natural, portable trigger; bucket notifications would add provider-specific infra without removing that call. Depends on TD-04.
 **Libraries:** —
+
+**Revisions:**
+- 2026-11-30 — Payload de início de upload: `title` (opcional; padrão = nome do arquivo sem extensão), `fileName`, `sizeBytes`, `contentType` (`video/*`). O vídeo pertence ao canal do usuário autenticado (1 canal por usuário, criado na Fase 02): usuário → canal → vídeo. Rationale: AMB-6 — payload e dono do rascunho não especificados.
 
 ### phase-03-videos/TD-07
 
@@ -121,7 +141,10 @@ _Source files:_
 ### phase-03-videos/TD-08
 
 **Recommendation:** **A (BullMQ + Redis/Valkey)** — it gives retries, backoff, de-duplication and stalled-job recovery out of the box with first-party NestJS docs, and runs as a distinct queue service in Compose as the architecture and the brief require. Prefer the Valkey image (BSD-licensed, Redis-protocol compatible) unless a Redis-specific feature is needed. pg-boss's transactional enqueue is the real trade-off given up; TD-16 covers the resulting consistency rule.
-**Libraries:** —
+**Libraries:** @nestjs/bullmq, bullmq
+
+**Revisions:**
+- 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em `docs/phases/phase-03-videos/library-refs.md`); imagem do servidor de fila = Valkey, conforme a recomendação. Rationale: IC-1 — Libraries vazio impedia o pin de versões.
 
 ### phase-03-videos/TD-09
 
@@ -132,6 +155,9 @@ _Source files:_
 
 **Recommendation:** **A (system FFmpeg + direct invocation)** — avoids an archived dependency, keeps the integration surface to two well-documented CLI contracts, and the binaries live in the worker image where they are used. Thumbnail policy to fix in planning: one JPEG frame at a fixed offset proportional to duration (e.g., 10%, clamped for very short videos), scaled to a fixed width.
 **Libraries:** —
+
+**Revisions:**
+- 2026-11-30 — Política de thumbnail: frame em 10% da duração, limitado ao intervalo [0s, duração − 0,1s]; largura 1280px mantendo proporção, sem ampliar vídeos menores; JPEG de alta qualidade (`-q:v 2`). Rationale: AMB-3 — parâmetros deixados "to fix in planning".
 
 ### phase-03-videos/TD-11
 
@@ -162,6 +188,9 @@ _Source files:_
 
 **Recommendation:** **A (bounded retries + idempotency + terminal `failed` with reason + reconciliation)** — covers transient failures and makes the "pronto/erro" outcome explicit in the database without adding endpoints the phase does not ask for; a manual reprocess action (C) can come later on top of the same idempotent job.
 **Libraries:** —
+
+**Revisions:**
+- 2026-11-30 — Parâmetros: 3 tentativas com backoff exponencial base 10s; erros permanentes (objeto ausente, ffprobe inválido, sem stream de vídeo) falham na hora via `UnrecoverableError`; reconciliação no startup do worker e a cada 10 min reenfileira vídeos em `processing` sem job ativo (`jobId = videoId`). Rationale: AMB-4 — valores e gatilho de reconciliação não especificados.
 
 ## Inherited Decisions Detail
 
@@ -314,7 +343,9 @@ _Source files:_
 
 ## Non-UI / Deferred Capabilities
 
-_None._
+| Capability | Status | Rationale | TD refs |
+|-----------|--------|-----------|---------|
+| Cliente de upload multipart no `next-frontend` (lado cliente do contrato de upload) | deferred | AMB-1 — Fase 03 é backend-only (`nestjs-project`); o contrato TD-04 fica pronto e documentado no OpenAPI para a fase que introduzir a tela de upload. | phase-03-videos/TD-04 |
 
 ## Testing Requirements
 

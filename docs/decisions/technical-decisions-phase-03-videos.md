@@ -79,6 +79,12 @@ _Subprojects in scope:_
 
 **Decision:** A (AWS SDK v3 + `@aws-sdk/s3-request-presigner`)
 
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
+
+**Revisions:**
+
+- 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em `docs/phases/phase-03-videos/library-refs.md`). Rationale: IC-1 — Libraries vazio impedia o pin de versões.
+
 ---
 
 ## TD-03: Bucket/Key Layout and Object Access Model
@@ -109,6 +115,10 @@ _Subprojects in scope:_
 **Recommendation:** **A (single private bucket + per-video prefix)** — deny-by-default keeps draft/processing videos private now and lets Phase 04 (public/unlisted, custom thumbnails) widen access in the API instead of in bucket policies; deterministic keys also make reprocessing idempotent (TD-16).
 
 **Decision:** A (single private bucket, per-video key prefix, presigned access)
+
+**Revisions:**
+
+- 2026-11-30 — Dois endpoints de storage: `STORAGE_ENDPOINT` (interno, nome do serviço no Compose, ex. `http://minio:9000`) para operações da API e para a URL de entrada do FFmpeg no worker; `STORAGE_PUBLIC_ENDPOINT` (alcançável pelo cliente, ex. `http://localhost:9000`) usado apenas para assinar URLs entregues ao cliente (partes do upload, stream, download). Rationale: AMB-5 — a assinatura presignada é vinculada ao host.
 
 ---
 
@@ -167,6 +177,10 @@ _Subprojects in scope:_
 
 **Decision:** A (declare-then-verify + abandoned-upload cleanup)
 
+**Revisions:**
+
+- 2026-11-30 — Valores fixados: tamanho máximo 10 GiB (10.737.418.240 bytes); tamanho de parte 64 MiB (~160 partes para 10 GiB); validade das URLs presignadas 1h; uploads não concluídos em 24h são abortados por um job periódico da aplicação (`AbortMultipartUpload` + vídeo marcado `failed`). Rationale: AMB-2 — valores deixados "to fix during planning".
+
 ---
 
 ## TD-06: Draft Pre-Registration and Upload-Completion Signal
@@ -192,6 +206,10 @@ _Subprojects in scope:_
 **Recommendation:** **A (explicit completion call)** — with presigned multipart the API must receive the ETags to complete the upload anyway, so the same call is the natural, portable trigger; bucket notifications would add provider-specific infra without removing that call. Depends on TD-04.
 
 **Decision:** A (explicit completion call to the API)
+
+**Revisions:**
+
+- 2026-11-30 — Payload de início de upload: `title` (opcional; padrão = nome do arquivo sem extensão), `fileName`, `sizeBytes`, `contentType` (`video/*`). O vídeo pertence ao canal do usuário autenticado (1 canal por usuário, criado na Fase 02): usuário → canal → vídeo. Rationale: AMB-6 — payload e dono do rascunho não especificados.
 
 ---
 
@@ -249,6 +267,12 @@ _Subprojects in scope:_
 **Recommendation:** **A (BullMQ + Redis/Valkey)** — it gives retries, backoff, de-duplication and stalled-job recovery out of the box with first-party NestJS docs, and runs as a distinct queue service in Compose as the architecture and the brief require. Prefer the Valkey image (BSD-licensed, Redis-protocol compatible) unless a Redis-specific feature is needed. pg-boss's transactional enqueue is the real trade-off given up; TD-16 covers the resulting consistency rule.
 
 **Decision:** A (BullMQ + Redis/Valkey via `@nestjs/bullmq`)
+
+**Libraries:** @nestjs/bullmq, bullmq
+
+**Revisions:**
+
+- 2026-11-30 — Fixa as bibliotecas da opção A no campo Libraries (versões pinadas em `docs/phases/phase-03-videos/library-refs.md`); imagem do servidor de fila = Valkey, conforme a recomendação. Rationale: IC-1 — Libraries vazio impedia o pin de versões.
 
 ---
 
@@ -311,6 +335,10 @@ _Subprojects in scope:_
 **Recommendation:** **A (system FFmpeg + direct invocation)** — avoids an archived dependency, keeps the integration surface to two well-documented CLI contracts, and the binaries live in the worker image where they are used. Thumbnail policy to fix in planning: one JPEG frame at a fixed offset proportional to duration (e.g., 10%, clamped for very short videos), scaled to a fixed width.
 
 **Decision:** A (system FFmpeg via `child_process`)
+
+**Revisions:**
+
+- 2026-11-30 — Política de thumbnail: frame em 10% da duração, limitado ao intervalo [0s, duração − 0,1s]; largura 1280px mantendo proporção, sem ampliar vídeos menores; JPEG de alta qualidade (`-q:v 2`). Rationale: AMB-3 — parâmetros deixados "to fix in planning".
 
 ---
 
@@ -487,6 +515,10 @@ _Subprojects in scope:_
 **Recommendation:** **A (bounded retries + idempotency + terminal `failed` with reason + reconciliation)** — covers transient failures and makes the "pronto/erro" outcome explicit in the database without adding endpoints the phase does not ask for; a manual reprocess action (C) can come later on top of the same idempotent job.
 
 **Decision:** A (bounded retries, idempotent jobs, `failed` + reason, reconciliation)
+
+**Revisions:**
+
+- 2026-11-30 — Parâmetros: 3 tentativas com backoff exponencial base 10s; erros permanentes (objeto ausente, ffprobe inválido, sem stream de vídeo) falham na hora via `UnrecoverableError`; reconciliação no startup do worker e a cada 10 min reenfileira vídeos em `processing` sem job ativo (`jobId = videoId`). Rationale: AMB-4 — valores e gatilho de reconciliação não especificados.
 
 ---
 
