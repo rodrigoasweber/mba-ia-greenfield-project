@@ -15,7 +15,7 @@ const validate = (env: Record<string, string>) =>
   envValidationSchema.validate(
     { ...requiredEnv, ...env },
     { allowUnknown: true, abortEarly: false },
-  );
+  ) as { error?: Error; value: Record<string, unknown> };
 
 describe('envValidationSchema — SWAGGER_ENABLED', () => {
   it('should reject SWAGGER_ENABLED with an invalid value', () => {
@@ -60,7 +60,7 @@ describe('envValidationSchema — storage and queue', () => {
 
   it('should default the internal and public storage endpoints and the queue host', () => {
     const result = validate({});
-    const value = result.value as Record<string, unknown>;
+    const value = result.value;
 
     expect(result.error).toBeUndefined();
     expect(value.STORAGE_ENDPOINT).toBe('http://minio:9000');
