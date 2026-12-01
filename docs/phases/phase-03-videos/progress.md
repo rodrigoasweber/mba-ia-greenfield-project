@@ -1,6 +1,6 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 10/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
@@ -98,3 +98,14 @@
   - O worker in-process remove os schedulers de manutenção no `beforeAll` (cobertos na própria suíte), igual à suíte de integração do processor.
   - `openapi.json` regenerado: 6 endpoints de `/videos` com 401/404/409/422 conforme o Error Catalog.
   - `CLAUDE.md` raiz: Message Queue = Valkey + BullMQ e tabela de containers. `nestjs-project/CLAUDE.md`: readiness checks (minio, valkey, video-worker), serviços, scripts do worker, seção Videos (módulos, endpoints, fluxo, config, por que dois endpoints de storage, gotchas) e a instrução de parar o `video-worker` antes da suíte completa.
+
+## Final verification (2026-12-01)
+
+- **Unit + integration:** `npm test -- --runInBand` → 40 suites, 249 tests passing
+- **E2E:** `npm run test:e2e` → 7 suites, 74 tests passing
+- **Types:** `npx tsc --noEmit` → exit 0
+- **Lint:** `npm run lint` → 0 errors (23 warnings de `no-unsafe-argument`, configurada como `warn` no projeto)
+- **Correções feitas durante a verificação:**
+  - `test:e2e` não tinha `--runInBand` (o `nestjs-project/CLAUDE.md` já dizia que tinha). Com 7 suítes e2e rodando em paralelo no mesmo banco, apareciam violações de FK e de chave única. Adicionado ao script.
+  - `migrations.integration-spec.ts` derrubava as tabelas em paralelo (`Promise.all` de `DROP ... CASCADE`). Com `videos` ligada por FK a `channels`, isso causava deadlock. Agora derruba uma por vez.
+  - Lint herdado das fases 01/02 (160 erros) zerado: tipagem em vez de `any` nos specs de auth, channels, mail e filters, no helper `src/test/mailpit.ts` e em `createTestDataSource`; `channels.service.ts` passou a ler `code` e `detail` de `QueryFailedError.driverError`. `@typescript-eslint/unbound-method` foi desligada só nos arquivos de teste, como a documentação do typescript-eslint recomenda para mocks do Jest.

@@ -647,20 +647,20 @@ SI-03.3 (root, independent — entidade Video + migration)
 
 ## Deliverables
 
-- [ ] SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
-- [ ] SI-03.2 — Implementar StorageModule (S3 interno/público, bucket e CORS)
-- [ ] SI-03.3 — Criar entidade Video e migration CreateVideos
-- [ ] SI-03.4 — Endpoints de início de upload (rascunho) e reemissão de URLs de partes
-- [ ] SI-03.5 — Conclusão do upload, verificação de tamanho e enfileiramento
-- [ ] SI-03.6 — Implementar MediaModule (ffprobe e thumbnail via FFmpeg do sistema)
-- [ ] SI-03.7 — Worker standalone e processamento do vídeo
-- [ ] SI-03.8 — Reconciliação e varredura de uploads abandonados
-- [ ] SI-03.9 — Endpoints de leitura, streaming e download
-- [ ] SI-03.10 — Verificação ponta a ponta, OpenAPI e documentação
+- [x] SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
+- [x] SI-03.2 — Implementar StorageModule (S3 interno/público, bucket e CORS)
+- [x] SI-03.3 — Criar entidade Video e migration CreateVideos
+- [x] SI-03.4 — Endpoints de início de upload (rascunho) e reemissão de URLs de partes
+- [x] SI-03.5 — Conclusão do upload, verificação de tamanho e enfileiramento
+- [x] SI-03.6 — Implementar MediaModule (ffprobe e thumbnail via FFmpeg do sistema)
+- [x] SI-03.7 — Worker standalone e processamento do vídeo
+- [x] SI-03.8 — Reconciliação e varredura de uploads abandonados
+- [x] SI-03.9 — Endpoints de leitura, streaming e download
+- [x] SI-03.10 — Verificação ponta a ponta, OpenAPI e documentação
 
 **Full test suites:**
 
-- [ ] Backend tests pass (`cd nestjs-project && docker compose exec nestjs-api npm test -- --runInBand`)
-- [ ] E2E tests pass (`cd nestjs-project && docker compose exec nestjs-api npm run test:e2e`)
-- [ ] Type/compilation checks pass (`cd nestjs-project && docker compose exec nestjs-api npx tsc --noEmit`)
-- [ ] Lint passes (`cd nestjs-project && docker compose exec nestjs-api npm run lint`)
+- [x] Backend tests pass (`cd nestjs-project && docker compose exec nestjs-api npm test -- --runInBand`)
+- [x] E2E tests pass (`cd nestjs-project && docker compose exec nestjs-api npm run test:e2e`)
+- [x] Type/compilation checks pass (`cd nestjs-project && docker compose exec nestjs-api npx tsc --noEmit`)
+- [x] Lint passes (`cd nestjs-project && docker compose exec nestjs-api npm run lint`)
