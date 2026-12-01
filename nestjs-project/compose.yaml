@@ -48,6 +48,9 @@ services:
     environment:
       - MINIO_ROOT_USER=${STORAGE_ACCESS_KEY}
       - MINIO_ROOT_PASSWORD=${STORAGE_SECRET_KEY}
+      # MinIO OSS has no per-bucket CORS (PutBucketCors → NotImplemented); CORS is
+      # server-wide and exposes ETag/Content-Range, which direct multipart upload needs.
+      - MINIO_API_CORS_ALLOW_ORIGIN=*
     volumes:
       - minio-data:/data
     healthcheck:

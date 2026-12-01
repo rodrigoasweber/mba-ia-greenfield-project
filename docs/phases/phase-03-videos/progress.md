@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/10 completed
+**SIs:** 2/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -13,9 +13,13 @@
   - O `.env.example` entra no commit com a correção de base do `MAIL_FROM` (aspas) feita antes da fase, porque é o mesmo arquivo.
 
 ### SI-03.2 — Implementar StorageModule (S3 interno/público, bucket e CORS)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 12 passing (`storage.module.spec.ts` 1, `storage.service.integration-spec.ts` 11)
+- **Observations:**
+  - **Desvio do plano (CORS):** o MinIO OSS responde `NotImplemented` a `PutBucketCors`; o CORS dele é global (`MINIO_API_CORS_ALLOW_ORIGIN`, explicitado como `*` no Compose) e já expõe `Etag`/`Content-Range`. O `ensureBucket` aplica CORS por bucket quando o storage suporta (AWS S3) e loga quando não suporta. O AC "GetBucketCors devolve regra com ETag" foi substituído por um teste equivalente: uma resposta a requisição cross-origin traz `ETag` em `Access-Control-Expose-Headers`.
+  - Helper `src/test/storage.ts`: aponta `STORAGE_PUBLIC_ENDPOINT` para o endpoint interno nos testes (dentro do container `localhost:9000` não é o MinIO) e faz o `PUT` de partes em URL presignada. As SIs 03.4, 03.5, 03.9 e 03.10 vão reutilizá-lo.
+  - Erros adicionais tipados: `StorageObjectNotFoundError`, para o caso de objeto inexistente que o worker trata como permanente na SI-03.7. `EntityTooSmall` também é mapeado para `StorageUploadRejectedError`.
+  - Lint pré-existente em `env.validation.integration-spec.ts` (linhas 38–40, teste do `SWAGGER_ENABLED`) segue para o fechamento; as linhas novas desta fase passam no lint.
 
 ### SI-03.3 — Criar entidade Video e migration CreateVideos
 - **Status:** pending

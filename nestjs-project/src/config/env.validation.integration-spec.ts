@@ -59,9 +59,10 @@ describe('envValidationSchema — storage and queue', () => {
   );
 
   it('should default the internal and public storage endpoints and the queue host', () => {
-    const { value, error } = validate({});
+    const result = validate({});
+    const value = result.value as Record<string, unknown>;
 
-    expect(error).toBeUndefined();
+    expect(result.error).toBeUndefined();
     expect(value.STORAGE_ENDPOINT).toBe('http://minio:9000');
     expect(value.STORAGE_PUBLIC_ENDPOINT).toBe('http://localhost:9000');
     expect(value.QUEUE_HOST).toBe('valkey');
