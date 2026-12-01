@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/10 completed
+**SIs:** 6/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -53,9 +53,12 @@
   - O `VideoProcessingModule` concentra `BullModule.forRootAsync` (host do `queueConfig`, serviço `valkey`) + `registerQueue`; exporta o produtor e o `BullModule` para o worker e a reconciliação.
 
 ### SI-03.6 — Implementar MediaModule (ffprobe e thumbnail via FFmpeg do sistema)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 9 passing (`thumbnail-offset.spec.ts` 4, `media.service.integration-spec.ts` 5 — FFmpeg real sobre clipes `testsrc` gerados no teste)
+- **Observations:**
+  - `MediaProbeError` é o erro permanente (o worker o converte em `UnrecoverableError` na SI-03.7). Falhas do `extractThumbnail` são `Error` comum, portanto retentáveis.
+  - Os binários são chamados com `execFile` (sem shell), com timeout de 120s e `maxBuffer` por chamada. A thumbnail sai por `pipe:1` direto para `Buffer`, sem arquivo temporário.
+  - Helper `src/test/media.ts` (`generateTestClip`, `probeDimensions`, temp dirs), reutilizado nas SIs 03.7 e 03.10.
 
 ### SI-03.7 — Worker standalone e processamento do vídeo
 - **Status:** pending
