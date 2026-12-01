@@ -8,6 +8,8 @@ import {
   VIDEO_PROCESSING_QUEUE,
   type ProcessVideoJobData,
 } from './video-processing.constants';
+import { AbandonedUploadSweeper } from './abandoned-upload.sweeper';
+import { ReconciliationService } from './reconciliation.service';
 import { VideoMissingError } from './video-processing.errors';
 import { VideoProcessingService } from './video-processing.service';
 
@@ -25,7 +27,11 @@ const isPermanent = (error: unknown): boolean =>
 export class VideoProcessor extends WorkerHost {
   private readonly logger = new Logger(VideoProcessor.name);
 
-  constructor(private readonly processing: VideoProcessingService) {
+  constructor(
+    private readonly processing: VideoProcessingService,
+    private readonly reconciliation: ReconciliationService,
+    private readonly sweeper: AbandonedUploadSweeper,
+  ) {
     super();
   }
 
@@ -37,6 +43,10 @@ export class VideoProcessor extends WorkerHost {
             (job.data as ProcessVideoJobData).videoId,
           ),
         );
+      case VIDEO_JOBS.RECONCILE:
+        return this.reconciliation.reconcile();
+      case VIDEO_JOBS.SWEEP_ABANDONED_UPLOADS:
+        return this.sweeper.sweep();
       default:
         throw new UnrecoverableError(`Unknown job ${job.name}`);
     }
@@ -64,6 +74,12 @@ export class VideoProcessor extends WorkerHost {
         (markError as Error).stack,
       );
     }
+  }
+
+  /** Worker-level errors (connection loss, lost job locks): log instead of crashing. */
+  @OnWorkerEvent('error')
+  onError(error: Error): void {
+    this.logger.error(`Worker error: ${error.message}`, error.stack);
   }
 
   private async runPermanentAware<T>(work: () => Promise<T>): Promise<T> {

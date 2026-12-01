@@ -42,6 +42,14 @@ describe('VideoProcessor (integration — real worker, DB, MinIO, FFmpeg)', () =
     storage = module.get(StorageService);
     producer = module.get(VideoProcessingQueue);
     queue = module.get<Queue>(getQueueToken(VIDEO_PROCESSING_QUEUE));
+    // The maintenance schedulers registered at bootstrap are covered by their own
+    // suite; drop them and let any in-flight run finish before wiping the queue.
+    await queue.removeJobScheduler('reconcile-processing');
+    await queue.removeJobScheduler('sweep-abandoned-uploads');
+    const deadline = Date.now() + 15_000;
+    while ((await queue.getActiveCount()) > 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }, 60_000);
 
   afterAll(async () => {

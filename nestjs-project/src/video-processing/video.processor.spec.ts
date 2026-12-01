@@ -2,6 +2,8 @@ import { Test } from '@nestjs/testing';
 import { UnrecoverableError, type Job } from 'bullmq';
 import { MediaProbeError } from '../media/media.errors';
 import { StorageObjectNotFoundError } from '../storage/storage.errors';
+import { AbandonedUploadSweeper } from './abandoned-upload.sweeper';
+import { ReconciliationService } from './reconciliation.service';
 import { VideoMissingError } from './video-processing.errors';
 import { VideoProcessingService } from './video-processing.service';
 import { VideoProcessor } from './video.processor';
@@ -18,16 +20,22 @@ const processJob = (overrides: Partial<Job> = {}): Job =>
 describe('VideoProcessor', () => {
   let processor: VideoProcessor;
   let processing: { processVideo: jest.Mock; markFailed: jest.Mock };
+  let reconciliation: { reconcile: jest.Mock };
+  let sweeper: { sweep: jest.Mock };
 
   beforeEach(async () => {
     processing = {
       processVideo: jest.fn().mockResolvedValue('ready'),
       markFailed: jest.fn().mockResolvedValue(undefined),
     };
+    reconciliation = { reconcile: jest.fn().mockResolvedValue({}) };
+    sweeper = { sweep: jest.fn().mockResolvedValue(0) };
     const module = await Test.createTestingModule({
       providers: [
         VideoProcessor,
         { provide: VideoProcessingService, useValue: processing },
+        { provide: ReconciliationService, useValue: reconciliation },
+        { provide: AbandonedUploadSweeper, useValue: sweeper },
       ],
     }).compile();
     processor = module.get(VideoProcessor);
@@ -56,6 +64,15 @@ describe('VideoProcessor', () => {
       processing.processVideo.mockRejectedValue(transient);
 
       await expect(processor.process(processJob())).rejects.toBe(transient);
+    });
+
+    it('should dispatch maintenance jobs to their services', async () => {
+      await processor.process(processJob({ name: 'reconcile-processing' }));
+      await processor.process(processJob({ name: 'sweep-abandoned-uploads' }));
+
+      expect(reconciliation.reconcile).toHaveBeenCalledTimes(1);
+      expect(sweeper.sweep).toHaveBeenCalledTimes(1);
+      expect(processing.processVideo).not.toHaveBeenCalled();
     });
 
     it('should reject unknown job names as unrecoverable', async () => {
@@ -105,6 +122,14 @@ describe('VideoProcessor', () => {
       await expect(
         processor.onFailed(processJob(), new UnrecoverableError('bad')),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('onError', () => {
+    it('should log worker errors instead of rethrowing', () => {
+      expect(() =>
+        processor.onError(new Error('connection lost')),
+      ).not.toThrow();
     });
   });
 });

@@ -6,6 +6,9 @@ import { UsersModule } from '../users/users.module';
 import { Video } from '../videos/entities/video.entity';
 import { VideoProcessingModule } from './video-processing.module';
 import { VideoProcessingService } from './video-processing.service';
+import { AbandonedUploadSweeper } from './abandoned-upload.sweeper';
+import { ReconciliationService } from './reconciliation.service';
+import { VideoMaintenanceScheduler } from './video-maintenance.scheduler';
 import { VideoProcessor } from './video.processor';
 
 /**
@@ -21,7 +24,13 @@ import { VideoProcessor } from './video.processor';
     MediaModule,
     VideoProcessingModule,
   ],
-  providers: [VideoProcessingService, VideoProcessor],
+  providers: [
+    VideoProcessingService,
+    ReconciliationService,
+    AbandonedUploadSweeper,
+    VideoMaintenanceScheduler,
+    VideoProcessor,
+  ],
   exports: [VideoProcessingService],
 })
 export class VideoWorkerModule {}

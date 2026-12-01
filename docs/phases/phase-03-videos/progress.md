@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/10 completed
+**SIs:** 8/10 completed
 
 ### SI-03.1 — Infra: storage S3, fila Valkey, FFmpeg e configuração
 - **Status:** completed
@@ -72,9 +72,14 @@
   - Ajuste de tipo: o `update()` do TypeORM rejeita um `Record` em coluna `jsonb`, então o sucesso grava via `save()` da entidade.
 
 ### SI-03.8 — Reconciliação e varredura de uploads abandonados
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 26 passing (`reconciliation.service.integration-spec.ts` 5 — inclui schedulers idempotentes; `abandoned-upload.sweeper.integration-spec.ts` 3; regressão `video.processor.spec.ts` 12, `video.processor.integration-spec.ts` 5, `worker.module.spec.ts` 1)
+- **Observations:**
+  - A reconciliação cobre também o caso de job `completed` com o vídeo ainda em `processing`: remove o job e re-adiciona, porque um `jobId` presente nos conjuntos `failed` ou `completed` bloqueia o `add`.
+  - Os schedulers ficam no `VideoMaintenanceScheduler` (`OnApplicationBootstrap`, só no worker): `upsertJobScheduler` ×2 + reconciliação imediata no startup. No worker de dev o log mostrou `Startup reconciliation: {"enqueued":0,"retried":0,"untouched":0}`.
+  - **Correção pós-teste:** o primeiro run passou, mas o BullMQ emitia "Unhandled error". Um job agendado (`sweep-abandoned-uploads`) rodava durante o `obliterate` do `beforeEach` da suíte do processor, e o worker não tinha listener de `error`. Correções: `@OnWorkerEvent('error')` no `VideoProcessor` (loga, útil também em produção para queda de conexão); na suíte do processor, os schedulers são removidos e a fila é drenada antes dos testes.
+  - Helper `src/test/videos.ts` (`seedVideo`, `backdateVideo`; o `updated_at` é gerenciado pelo TypeORM, por isso o backdate é SQL bruto).
+  - "Multipart abortado" é verificado por um PUT numa URL de parte do upload abortado, que retorna 404 (`NoSuchUpload`). Isso evitou adicionar `ListMultipartUploads` ao `StorageService` só para teste.
 
 ### SI-03.9 — Endpoints de leitura, streaming e download
 - **Status:** pending

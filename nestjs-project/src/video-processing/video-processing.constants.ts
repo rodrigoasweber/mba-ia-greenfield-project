@@ -19,3 +19,10 @@ export const PROCESS_VIDEO_JOB_OPTIONS = {
   removeOnComplete: { age: 24 * 3600 },
   removeOnFail: { age: 7 * 24 * 3600 },
 } satisfies JobsOptions;
+
+export const VIDEO_MAINTENANCE = {
+  /** Cadence of both maintenance schedulers (TD-16 / TD-05 revisions). */
+  INTERVAL_MS: 10 * 60 * 1000,
+  /** Uploads still `uploading` after this window are abandoned (TD-05 revision). */
+  ABANDONED_UPLOAD_AFTER_MS: 24 * 60 * 60 * 1000,
+} as const;
